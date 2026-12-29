@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyPulse — Browser Keyboard &amp; Input Tester</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #171a24;
+      --surface-2: #1f2433;
+      --text: #eef1f7;
+      --muted: #9aa3b8;
+      --accent: #6ee7b7;
+      --accent-dim: rgba(110, 231, 183, 0.16);
+      --border: #2c3347;
+    }
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #ebeff7;
+      --text: #141824;
+      --muted: #5a647a;
+      --accent: #0f766e;
+      --accent-dim: rgba(15, 118, 110, 0.12);
+      --border: #d5dce8;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+    h1 { margin: 0; font-size: 1.25rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin: 2px 0 0; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .value { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+    .board {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 8px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .key {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 6px;
+      text-align: center;
+      font-size: 0.8rem;
+      user-select: none;
+      transition: transform 60ms ease, background 120ms ease;
+    }
+    .key.active {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(2px);
+    }
+    .key.tested { border-style: dashed; }
+    .key small { display: block; color: var(--muted); font-size: 0.68rem; }
+
+    .log-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      max-height: 180px;
+      overflow: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>KeyPulse</h1>
+        <p class="sub">Press keys anywhere to test rollover, key codes, and press counts.</p>
+      </div>
+      <div class="controls">
+        <button id="themeBtn" type="button">Toggle Theme</button>
+        <button id="clearBtn" type="button">Reset Stats</button>
+        <button id="exportBtn" class="primary" type="button">Export JSON</button>
+      </div>
+    </header>
+
+    <section class="stats">
+      <div class="card"><div class="label">Last Key</div><div class="value" id="lastKey">—</div></div>
+      <div class="card"><div class="label">Code</div><div class="value" id="lastCode">—</div></div>
+      <div class="card"><div class="label">Total Presses</div><div class="value" id="totalPresses">0</div></div>
+      <div class="card"><div class="label">Keys Held</div><div class="value" id="heldCount">0</div></div>
+    </section>
+
+    <section class="board" id="board" aria-label="Sample key grid"></section>
+
+    <section class="log-wrap">
+      <div class="label" style="margin-bottom: 8px;">Event Log</div>
+      <div class="log" id="log">Waiting for keyboard input...</div>
+    </section>
+  </div>
+
+  <script>
+    const ROWS = [
+      ["1","2","3","4","5","6","7","8","9","0","-","="],
+      ["Q","W","E","R","T","Y","U","I","O","P","[","]"],
+      ["A","S","D","F","G","H","J","K","L",";","'","Enter"],
+      ["Shift","Z","X","C","V","B","N","M",",",".","/","Space"]
+    ];
+
+    const codeMap = (label) => {
+      if (label === "Enter") return "Enter";
+      if (label === "Shift") return "ShiftLeft";
+      if (label === "Space") return "Space";
+      if (/^[0-9]$/.test(label)) return "Digit" + label;
+      if (/^[A-Z]$/.test(label)) return "Key" + label;
+      const punct = { "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight", ";": "Semicolon", "'": "Quote", ",": "Comma", ".": "Period", "/": "Slash" };
+      return punct[label] || label;
+    };
+
+    const boardEl = document.getElementById("board");
+    const keyEls = new Map();
+    const counts = new Map();
+    const held = new Set();
+    const history = [];
+    let total = 0;
+
+    ROWS.forEach((row) => {
+      const rowEl = document.createElement("div");
+      rowEl.className = "row";
+      row.forEach((label) => {
+        const code = codeMap(label);
+        const el = document.createElement("div");
+        el.className = "key";
+        el.innerHTML = `${label}<small data-count="${code}">0</small>`;
+        rowEl.appendChild(el);
+        keyEls.set(code, el);
+      });
+      boardEl.appendChild(rowEl);
+    });
+
+    const lastKeyEl = document.getElementById("lastKey");
+    const lastCodeEl = document.getElementById("lastCode");
+    const totalEl = document.getElementById("totalPresses");
+    const heldEl = document.getElementById("heldCount");
+    const logEl = document.getElementById("log");
+
+    function renderLog() {
+      logEl.textContent = history.length ? history.slice(-40).join("\n") : "Waiting for keyboard input...";
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function normalizeCode(code) {
+      return code === "ShiftRight" ? "ShiftLeft" : code;
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (["Space", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();
+      const norm = normalizeCode(e.code);
